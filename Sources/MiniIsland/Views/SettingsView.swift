@@ -1,57 +1,104 @@
 import AppKit
 import SwiftUI
 
-/// 섬 우클릭 메뉴의 "설정…"으로 여는 창. 설정이 늘어나면 섹션을 더한다.
+/// 섬 우클릭 메뉴의 "설정…"으로 여는 창.
+/// 시스템 설정처럼 왼쪽에 분류를, 오른쪽에 고른 분류의 항목을 둔다. 분류가 늘면 Pane에 더한다.
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @State private var pane: Pane
+
+    init(settings: AppSettings, pane: Pane = .general) {
+        self.settings = settings
+        _pane = State(initialValue: pane)
+    }
+
+    enum Pane: String, CaseIterable, Identifiable {
+        case general, music, notifications, search
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .general: "일반"
+            case .music: "음악"
+            case .notifications: "알림"
+            case .search: "검색"
+            }
+        }
+    }
 
     var body: some View {
-        Form {
-            Section("일반") {
+        NavigationSplitView {
+            List(Pane.allCases, selection: Binding(get: { pane }, set: { if let p = $0 { pane = p } })) { pane in
+                Text(pane.title).tag(pane)
+            }
+            .navigationSplitViewColumnWidth(170)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Form { detail }
+                .formStyle(.grouped)
+                .navigationTitle("MiniIsland 설정")  // 분류를 바꿔도 창 제목은 고정
+        }
+        // 항목이 늘어도 화면을 넘지 않게 크기를 정하고, 넘치면 오른쪽 안에서 스크롤한다.
+        .frame(width: 640, height: 440)
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch pane {
+        case .general:
+            Section {
                 Toggle("로그인 시 자동 실행", isOn: $settings.launchAtLogin)
                 if settings.launchAtLoginNeedsApproval {
                     note("시스템 설정 → 일반 → 로그인 항목에서 MiniIsland를 허용해야 합니다.")
                 }
                 Toggle("햅틱 피드백", isOn: $settings.haptics)
+            }
+            Section {
                 Toggle("주 화면(메뉴 막대가 있는 화면)에 섬 표시", isOn: $settings.showOnMainDisplay)
                 note("외부 모니터를 주 화면으로 쓸 때 켜면 섬이 외부 모니터 위쪽에 뜹니다. 끄면 노치가 있는 내장 화면에 뜹니다.")
             }
 
-            Section("음악") {
+        case .music:
+            Section {
                 Picker("재생 정보를 가져올 앱", selection: $settings.mediaSource) {
                     ForEach(AppSettings.MediaSource.allCases) { Text($0.title).tag($0) }
                 }
+            }
+            Section {
                 Toggle("메뉴와 겹치면 노치 옆 음악 표시 숨기기", isOn: $settings.hidesWhenMenuBarCrowded)
                 note("메뉴가 많은 앱에서 노치 옆 섬이 메뉴를 가리지 않게 합니다. 알림은 그대로 뜨고, 마우스를 올리면 펼쳐집니다.")
             }
 
-            Section("알림") {
+        case .notifications:
+            Section("섬에 띄울 알림") {
                 ForEach(AppSettings.ToastKind.allCases) { kind in
                     Toggle(kind.title, isOn: Binding(
                         get: { settings.isEnabled(kind) },
                         set: { settings.setEnabled(kind, $0) }
                     ))
                 }
+            }
+            Section {
                 Toggle("볼륨·밝기 키 가로채기", isOn: $settings.interceptMediaKeys)
                 note("켜면 macOS 기본 알림 대신 섬만 뜹니다. 끄거나 볼륨·밝기 알림을 끄면 macOS 기본 알림이 뜹니다.")
             }
 
-            Section("검색") {
+        case .search:
+            Section {
                 Picker("검색 단축키", selection: $settings.searchShortcut) {
                     ForEach(AppSettings.SearchShortcut.allCases) { Text($0.title).tag($0) }
                 }
                 note("⌘Space를 쓰려면 시스템 설정 → 키보드 → 키보드 단축키 → Spotlight에서 macOS 단축키를 꺼야 합니다.")
+            }
+            Section {
                 Toggle("웹 검색어 추천", isOn: $settings.webSuggestions)
                 note("입력한 검색어를 Google에 보내 추천 검색어를 받습니다. 끄면 검색어가 Mac 밖으로 나가지 않습니다.")
+            }
+            Section {
                 Picker("AI에게 묻기", selection: $settings.aiAssistant) {
                     ForEach(AppSettings.AIAssistant.allCases) { Text($0.title).tag($0) }
                 }
                 note(Self.assistantNote(settings.aiAssistant))
             }
         }
-        .formStyle(.grouped)
-        // 항목이 늘어도 화면을 넘지 않게 높이를 정하고, 넘치면 안에서 스크롤한다.
-        .frame(width: 460, height: 620)
     }
 
     private func note(_ text: String) -> some View {

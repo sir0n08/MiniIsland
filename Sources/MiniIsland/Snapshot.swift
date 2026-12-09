@@ -53,16 +53,21 @@ enum Snapshot {
         shot("7-search-empty") { model.preview(toast: nil); model.setSearching(true) }
         shot("8-search-query") { model.search.query = "saf" }
         shot("9-search-web") { model.search.query = "아이폰" }
-        // 설정 창
-        let settingsHost = NSHostingView(rootView: SettingsView(settings: .shared))
-        settingsHost.frame = NSRect(x: 0, y: 0, width: 460, height: 620)
-        let settingsWindow = NSWindow(contentRect: settingsHost.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        settingsWindow.contentView = settingsHost
-        settingsWindow.orderFrontRegardless()
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        if let rep = settingsHost.bitmapImageRepForCachingDisplay(in: settingsHost.bounds) {
-            settingsHost.cacheDisplay(in: settingsHost.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("10-settings.png"))
+        // 설정 창: 분류마다 한 장씩
+        for (index, pane) in SettingsView.Pane.allCases.enumerated() {
+            let host = NSHostingController(rootView: SettingsView(settings: .shared, pane: pane))
+            host.sizingOptions = .preferredContentSize
+            let window = NSWindow(contentViewController: host)
+            window.styleMask = [.titled, .closable]
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            let view = host.view
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: dir.appendingPathComponent("10\(Character(UnicodeScalar(97 + index)!))-settings-\(pane.rawValue).png"))
+            }
+            window.close()
         }
         exit(0)
     }
