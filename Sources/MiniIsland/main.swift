@@ -26,30 +26,36 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// 비활성 패널에서도 첫 클릭이 바로 버튼에 전달되게 한다. 우클릭하면 설정·종료 메뉴를 띄운다.
+/// 비활성 패널에서도 첫 클릭이 바로 버튼에 전달되게 한다. 우클릭하면 앱 메뉴를 띄운다.
 final class ClickThroughHostingView<Content: View>: NSHostingView<Content> {
-    var onOpenSettings: (() -> Void)?
+    var makeMenu: (() -> NSMenu)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func rightMouseDown(with event: NSEvent) {
-        let menu = NSMenu()
-        let settings = NSMenuItem(title: "설정…", action: #selector(MenuAction.run), keyEquivalent: "")
-        // 제네릭 클래스의 @objc 메서드는 메뉴가 찾지 못해 항목이 비활성화되므로, 따로 만든 대상에 맡긴다.
-        let action = MenuAction { [weak self] in self?.onOpenSettings?() }
-        settings.target = action
-        settings.representedObject = action   // 메뉴가 떠 있는 동안 대상을 붙잡아 둔다
-        menu.addItem(settings)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "MiniIsland 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
+        guard let menu = makeMenu?() else { return }
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 }
 
 /// 메뉴 항목이 눌리면 클로저를 부르는 대상.
+/// 제네릭 클래스의 @objc 메서드는 메뉴가 찾지 못해 항목이 비활성화되므로, 따로 만든 대상에 맡긴다.
 final class MenuAction: NSObject {
     private let handler: () -> Void
     init(_ handler: @escaping () -> Void) { self.handler = handler }
     @objc func run() { handler() }
+}
+
+extension NSMenu {
+    /// 클로저를 부르는 항목을 더한다.
+    @discardableResult
+    func addItem(_ title: String, _ handler: @escaping () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: "")
+        let action = MenuAction(handler)
+        item.target = action
+        item.representedObject = action   // 메뉴가 떠 있는 동안 대상을 붙잡아 둔다
+        addItem(item)
+        return item
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -77,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         panel = IslandPanel(frame: panelFrame(on: screen))
         let host = ClickThroughHostingView(rootView: IslandView(model: model))
-        host.onOpenSettings = { [weak self] in self?.openSettings() }
+        host.makeMenu = { [weak self] in self?.contextMenu() ?? NSMenu() }
         panel.contentView = host
         panel.orderFrontRegardless()
 
@@ -119,6 +125,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 마우스가 멈춰 있어도 섬 크기가 바뀌면 다시 판정한다.
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateHover() }
+    }
+
+    /// 섬 우클릭 메뉴: 타이머 · 뽀모도로 · 선반 · 설정 · 종료.
+    private func contextMenu() -> NSMenu {
+        let menu = NSMenu()
+        let timer = model.timer
+
+        let timerMenu = NSMenu()
+        for minutes in [1, 5, 10, 15, 30, 60] {
+            timerMenu.addItem("\(minutes)분") { timer.start(minutes: minutes) }
+        }
+        let timerItem = NSMenuItem(title: "타이머", action: nil, keyEquivalent: "")
+        timerItem.submenu = timerMenu
+        menu.addItem(timerItem)
+        menu.addItem("뽀모도로 시작 (집중 25분 · 휴식 5분)") { timer.startPomodoro() }
+        if timer.isActive {
+            menu.addItem(timer.isPaused ? "계속" : "일시정지") { timer.togglePause() }
+            menu.addItem("타이머 중지") { timer.stop() }
+        }
+        if !model.shelf.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem("선반 비우기") { [weak self] in self?.model.shelf.clear() }
+        }
+        menu.addItem(.separator())
+        menu.addItem("설정…") { [weak self] in self?.openSettings() }
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "MiniIsland 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
+        return menu
     }
 
     /// 우클릭 메뉴에서 설정을 고르면 검색을 닫고 설정 창을 띄운다.
@@ -271,6 +305,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppSettings.shared.showOnMainDisplay, let main = NSScreen.screens.first { return main }
         return NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
     }
+}
+
+// Claude Code 훅으로 실행됐으면 알림만 넘기고 끝낸다(앱을 띄우지 않음).
+if CommandLine.arguments.contains(ClaudeCodeBridge.hookArgument) {
+    ClaudeCodeBridge.runHook()
 }
 
 let app = NSApplication.shared

@@ -91,7 +91,7 @@ final class AppSettings {
     // MARK: 알림
 
     enum ToastKind: String, CaseIterable, Identifiable {
-        case volume, brightness, inputSource, charging, lowBattery, unlocked, device
+        case volume, brightness, inputSource, charging, lowBattery, unlocked, device, claudeCode, timer
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -102,6 +102,8 @@ final class AppSettings {
             case .lowBattery: "배터리 부족"
             case .unlocked: "잠금 해제"
             case .device: "기기 연결·해제"
+            case .claudeCode: "Claude Code 응답 완료·입력 대기"
+            case .timer: "타이머·뽀모도로 종료"
             }
         }
 
@@ -114,6 +116,8 @@ final class AppSettings {
             case .lowBattery: self = .lowBattery
             case .unlocked: self = .unlocked
             case .device: self = .device
+            case .claude: self = .claudeCode
+            case .timer: self = .timer
             }
         }
     }

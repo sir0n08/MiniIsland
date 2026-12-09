@@ -53,6 +53,15 @@ enum Snapshot {
         shot("7-search-empty") { model.preview(toast: nil); model.setSearching(true) }
         shot("8-search-query") { model.search.query = "saf" }
         shot("9-search-web") { model.search.query = "아이폰" }
+        shot("11-timer-compact") { model.setSearching(false); model.preview(toast: nil); model.timer.start(minutes: 25) }
+        shot("12-claude-toast") { model.preview(toast: .claude(event: .done, project: "MiniIsland")) }
+        shot("12b-claude-permission") { model.preview(toast: .claude(event: .permission, project: "MiniIsland")) }
+        // 선반은 UserDefaults에 남으므로 파일을 넣지 않고, 끌어 올려놓은 상태만 찍는다.
+        shot("13-expanded-timer-drop") { model.preview(toast: nil); model.setExpanded(true); model.setDropTargeted(true) }
+        shot("14-expanded-media-timer") {
+            model.setDropTargeted(false); model.setExpanded(false)
+            model.media.preview(track, artwork: art, elapsed: 155); model.setExpanded(true)
+        }
         // 설정 창: 분류마다 한 장씩
         for (index, pane) in SettingsView.Pane.allCases.enumerated() {
             let host = NSHostingController(rootView: SettingsView(settings: .shared, pane: pane))

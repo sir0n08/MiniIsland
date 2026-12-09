@@ -13,7 +13,7 @@ struct SettingsView: View {
     }
 
     enum Pane: String, CaseIterable, Identifiable {
-        case general, music, notifications, search
+        case general, music, notifications, search, claudeCode
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -21,6 +21,7 @@ struct SettingsView: View {
             case .music: "음악"
             case .notifications: "알림"
             case .search: "검색"
+            case .claudeCode: "Claude Code"
             }
         }
     }
@@ -98,6 +99,9 @@ struct SettingsView: View {
                 }
                 note(Self.assistantNote(settings.aiAssistant))
             }
+
+        case .claudeCode:
+            ClaudeCodeSection()
         }
     }
 
@@ -111,6 +115,45 @@ struct SettingsView: View {
         case .chatGPT: "검색 결과 맨 아래에 \"ChatGPT에게 묻기\"를 둡니다. 고르면 브라우저에서 chatgpt.com을 열고 질문을 보냅니다."
         case .off: "검색 결과에 AI에게 묻는 줄을 두지 않습니다."
         }
+    }
+}
+
+/// Claude Code 훅 연결. 버튼을 눌러야만 ~/.claude/settings.json을 고친다.
+private struct ClaudeCodeSection: View {
+    @State private var installed = ClaudeCodeBridge.isInstalled
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("상태") {
+                Text(installed ? "연결됨" : "연결 안 됨")
+                    .foregroundStyle(installed ? .green : .secondary)
+            }
+            HStack {
+                Spacer()
+                Button(installed ? "연결 해제" : "Claude Code에 연결") { toggle() }
+            }
+            if let error {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+        }
+        Section {
+            Text("연결하면 Claude Code가 응답을 마치거나, 권한 승인이나 입력을 기다릴 때 섬에 알림이 뜹니다. 다른 창에서 일하다가도 놓치지 않습니다.")
+            Text("~/.claude/settings.json의 hooks에 Stop·Notification 훅을 더합니다. 다른 설정과 훅은 그대로 두고, 처음 고칠 때 원본을 settings.json.miniisland-backup으로 남깁니다. 파일의 들여쓰기와 키 순서는 다시 정리됩니다.")
+            Text("훅은 지금 실행 중인 MiniIsland 앱을 가리킵니다. 앱을 다른 곳으로 옮겼다면 다시 연결해 주세요.")
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    private func toggle() {
+        do {
+            installed ? try ClaudeCodeBridge.uninstall() : try ClaudeCodeBridge.install()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        installed = ClaudeCodeBridge.isInstalled
     }
 }
 

@@ -58,6 +58,14 @@ struct CompactView: View {
             Image(systemName: symbol)
                 .foregroundStyle(connected ? .white : .secondary)
                 .bounceOnAppear()
+        case .timer:
+            Image(systemName: model.timer.symbol)
+                .foregroundStyle(model.timer.isPaused ? .secondary : TimerStyle.tint(model.timer))
+                .contentTransition(.symbolEffect(.replace))
+        case .toast(.timer(_, let symbol)):
+            Image(systemName: symbol).foregroundStyle(.orange).bounceOnAppear()
+        case .toast(.claude):
+            ClaudeIcon(size: 18).bounceOnAppear()
         }
     }
 
@@ -85,7 +93,72 @@ struct CompactView: View {
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(connected ? .white : .secondary)
+        case .timer:
+            TimerText(timer: model.timer)
+        case .toast(.timer(let title, _)):
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+        case .toast(.claude(let event, _)):
+            Text(Self.claudeStatus(event))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(event == .done ? .green : .orange)
+                .lineLimit(1)
         }
+    }
+
+    private static func claudeStatus(_ event: ClaudeCodeBridge.Event) -> String {
+        switch event {
+        case .done: "응답 완료"
+        case .permission: "권한 필요"
+        case .choice: "선택 필요"
+        case .waiting: "입력 대기"
+        }
+    }
+}
+
+/// Claude 로고(테두리 없는 반짝이). Claude 앱의 메뉴 막대 아이콘을 Claude 색으로 칠한다.
+/// 앱이 없으면 비슷한 기호로 대신한다.
+struct ClaudeIcon: View {
+    var size: CGFloat
+    private static let color = Color(red: 0.85, green: 0.47, blue: 0.34)
+
+    var body: some View {
+        Group {
+            if let logo = ClaudeCodeBridge.logo {
+                Image(nsImage: logo).renderingMode(.template).resizable().scaledToFit()
+            } else {
+                Image(systemName: "asterisk").font(.system(size: size * 0.8, weight: .heavy))
+            }
+        }
+        .foregroundStyle(Self.color)
+        .frame(width: size, height: size)
+    }
+}
+
+enum TimerStyle {
+    static func tint(_ timer: FocusTimer) -> Color {
+        switch (timer.mode, timer.phase) {
+        case (.pomodoro?, .focus), (.timer?, _): .orange
+        default: .green
+        }
+    }
+}
+
+/// 남은 시간. 돌아가는 동안은 SwiftUI의 카운트다운 글자가 스스로 갱신한다(이 글자만 초마다 다시 그린다).
+struct TimerText: View {
+    let timer: FocusTimer
+
+    var body: some View {
+        Group {
+            if let end = timer.endDate {
+                Text(timerInterval: Date.now...max(end, .now), countsDown: true)
+            } else {
+                Text(Duration.seconds(timer.remaining.rounded()), format: .time(pattern: .minuteSecond))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .monospacedDigit()
     }
 }
 

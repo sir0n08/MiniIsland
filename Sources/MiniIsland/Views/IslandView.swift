@@ -35,7 +35,7 @@ struct IslandView: View {
 
     var body: some View {
         let size = model.islandSize
-        // 실기기처럼 단순한 검은 둥근 사각형. 노치 Mac에서는 위쪽을 화면 끝에 붙인다.
+        // 내용을 자르는 몸통 모양. 노치 Mac에서는 위쪽을 화면 끝에 붙인다.
         let shape = UnevenRoundedRectangle(
             bottomLeadingRadius: model.bottomRadius,
             bottomTrailingRadius: model.bottomRadius,
@@ -43,8 +43,10 @@ struct IslandView: View {
         )
 
         let island = ZStack(alignment: .top) {
-            shape
+            // 위쪽 좌우가 베젤로 오목하게 이어지는 노치 모양. 몸통 밖으로 topRadius만큼 삐져나온다.
+            NotchShape(topRadius: IslandModel.topFlareRadius, bottomRadius: model.bottomRadius)
                 .fill(.black)
+                .frame(width: size.width + 2 * IslandModel.topFlareRadius, height: size.height)
                 // 평소에는 노치와 하나로 보여야 하므로 그림자를 없앤다. 펼쳐도 실기기처럼 은은하게.
                 .shadow(color: .black.opacity(shadowOpacity), radius: model.activity == nil || model.isExpanded || model.isSearching ? 14 : 6,
                         y: model.isExpanded || model.isSearching ? 5 : 2)
@@ -60,6 +62,11 @@ struct IslandView: View {
                 .frame(width: size.width + 2 * BackdropHalo.feather, height: size.height + BackdropHalo.feather)
                 .opacity(haloOpacity)
                 .allowsHitTesting(false)
+        }
+        // 파일을 끌어 섬에 놓으면 선반에 보관한다. 올려놓는 순간 펼쳐져 선반 자리가 보인다.
+        .onDrop(of: [.fileURL], isTargeted: Binding(get: { model.isDropTargeted },
+                                                    set: { model.setDropTargeted($0) })) { providers in
+            model.shelf.accept(providers)
         }
         // 누르면 위쪽(화면 끝)을 기준으로 살짝 줄었다가 놓으면 튕겨 돌아온다. 버튼 클릭은 막지 않는다.
         .scaleEffect(pressed && !reduceMotion ? 0.965 : 1, anchor: .top)
@@ -85,6 +92,7 @@ struct IslandView: View {
         .animation(resultsAnimation, value: model.search.results)
         .animation(activitySpring, value: model.activity)
         .animation(activitySpring, value: model.media.track?.id)
+        .animation(activitySpring, value: model.expandedContentHeight)
     }
 
     /// 배경 블러는 펼쳤을 때와 검색할 때만. 노치 옆 작은 상태에서는 주지 않는다.

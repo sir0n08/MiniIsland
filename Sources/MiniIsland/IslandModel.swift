@@ -11,17 +11,25 @@ enum Toast: Equatable {
     case volume(level: Float, muted: Bool, symbol: String?)
     case brightness(level: Float)
     case device(name: String, symbol: String, connected: Bool)
+    /// Claude Code가 응답을 마쳤거나 입력을 기다림. project는 작업 폴더 이름.
+    case claude(event: ClaudeCodeBridge.Event, project: String)
+    /// 타이머·뽀모도로 단계가 끝남.
+    case timer(title: String, symbol: String)
 }
 
 /// compact 상태에서 노치 좌우에 보여줄 것.
 enum Activity: Equatable {
     case toast(Toast)
+    case timer
     case media
 
     /// 같은 종류끼리 값만 바뀌면(볼륨 조절 등) 뷰를 갈아끼우지 않고 내용만 움직인다.
     var kind: String {
         switch self {
         case .media: "media"
+        case .timer: "timer"
+        case .toast(.claude(let event, let project)): "claude-\(event.rawValue)-\(project)"
+        case .toast(.timer(let title, _)): "timerDone-\(title)"
         case .toast(.charging): "charging"
         case .toast(.lowBattery): "lowBattery"
         case .toast(.inputSource): "inputSource"
@@ -43,10 +51,15 @@ final class IslandModel {
     let media = NowPlaying()
     let volume = VolumeMonitor()
     let search = SpotlightSearch()
+    let timer = FocusTimer()
+    let shelf = FileShelf()
     @ObservationIgnored private let bluetooth = BluetoothMonitor()
     @ObservationIgnored private let brightness = BrightnessMonitor()
     @ObservationIgnored private let inputSource = InputSourceMonitor()
     @ObservationIgnored private let menuBar = MenuBarMonitor()
+
+    /// 파일을 끌어 섬 위에 올려놓은 동안 true. 선반 자리를 열어 둔다.
+    private(set) var isDropTargeted = false
 
     /// 앞 앱의 메뉴가 노치 옆 섬 자리까지 차 있는지.
     private(set) var menuBarCrowded = false
@@ -65,9 +78,10 @@ final class IslandModel {
     /// 앞 알림이 끝나고 잠깐 쉬는 동안 띄울 차례인 알림. 그 사이 다른 알림이 끼어들면 대기열로 되돌린다.
     @ObservationIgnored private var pendingToast: (toast: Toast, duration: TimeInterval)?
 
-    /// 일시 알림이 재생 중인 음악보다 우선한다.
+    /// 일시 알림 > 타이머 > 재생 중인 음악 순으로 노치 옆에 보인다.
     var activity: Activity? {
         if let toast { return .toast(toast) }
+        if timer.isActive { return .timer }
         if media.track != nil && media.isPlaying && !(menuBarCrowded && settings.hidesWhenMenuBarCrowded) { return .media }
         return nil
     }
@@ -81,10 +95,27 @@ final class IslandModel {
 
     static let expandedWidth: CGFloat = 290
     static let expandedRadius: CGFloat = 20
+    /// 위쪽 좌우가 베젤로 오목하게 이어지는 곡선의 반지름(실제 노치처럼).
+    static let topFlareRadius: CGFloat = 5
     static let expandedPadding: CGFloat = 12
 
-    /// 노치 아래로 늘어나는 높이. 음악이 없으면 노치 줄(날짜·배터리)만 살짝 내려온다.
-    var expandedContentHeight: CGFloat { media.track != nil ? 102 : 8 }
+    static let mediaHeight: CGFloat = 102
+    static let timerRowHeight: CGFloat = 44
+    static let shelfRowHeight: CGFloat = 76
+
+    /// 선반 줄을 보일지. 파일이 있거나, 파일을 끌어 올려놓은 동안.
+    var showsShelf: Bool { !shelf.isEmpty || isDropTargeted }
+
+    /// 노치 아래로 늘어나는 높이. 음악 · 타이머 · 선반 줄을 차례로 쌓는다.
+    /// 아무것도 없으면 노치 줄(날짜·배터리)만 살짝 내려온다.
+    var expandedContentHeight: CGFloat {
+        var height: CGFloat = media.track != nil ? Self.mediaHeight : 0
+        if timer.isActive { height += Self.timerRowHeight }
+        if showsShelf { height += Self.shelfRowHeight }
+        return height == 0 ? 8 : height
+    }
+
+    var hasExpandedContent: Bool { expandedContentHeight > 8 }
 
     // Spotlight: 실기기는 검색창이 섬 안에 들어가고, 결과는 섬 아래 별도의 유리 판에 뜬다.
     // 노치 Mac에서는 노치 아래 줄에 검색창을 둔다. 실기기 검색 섬 ≈ 380pt 폭.
@@ -116,7 +147,7 @@ final class IslandModel {
 
     var bottomRadius: CGFloat {
         if isSearching { return Self.searchFieldHeight / 2 }
-        if isExpanded { return media.track != nil ? Self.expandedRadius : notchSize.height / 2 }
+        if isExpanded { return hasExpandedContent ? Self.expandedRadius : notchSize.height / 2 }
         if activity != nil { return notchSize.height / 2 - 2 }
         return min(10, notchSize.height / 2)
     }
@@ -125,6 +156,9 @@ final class IslandModel {
     func sideWidth(for activity: Activity) -> CGFloat {
         switch activity {
         case .media: 38
+        case .timer: 66
+        case .toast(.claude): 80
+        case .toast(.timer): 120
         case .toast(.charging), .toast(.lowBattery): 64
         case .toast(.inputSource): 96
         case .toast(.unlocked): 36
@@ -182,6 +216,20 @@ final class IslandModel {
         brightness.onChange = { [weak self] level in self?.show(.brightness(level: level), for: 1.6) }
         brightness.start()
 
+        ClaudeCodeBridge.observe { [weak self] event, project in
+            self?.show(.claude(event: event, project: project), for: event == .done ? 4 : 6)
+        }
+        timer.onFinish = { [weak self] _, next in
+            let toast: Toast
+            switch next {
+            case nil: toast = .timer(title: "타이머 끝", symbol: "timer")
+            case .focus?: toast = .timer(title: "집중 시작 · \(FocusTimer.Phase.focus.minutes)분", symbol: "flame.fill")
+            case let phase?: toast = .timer(title: "휴식 시작 · \(phase.minutes)분", symbol: "cup.and.saucer.fill")
+            }
+            NSSound(named: "Glass")?.play()
+            self?.show(toast, for: 4)
+        }
+
         menuBar.guardedRange = { [weak self] in
             guard let self, let screen = self.screen else { return nil }
             let half = notchSize.width / 2 + sideWidth(for: .media)
@@ -207,6 +255,13 @@ final class IslandModel {
         case .brightnessUp: return brightness.adjust(by: step)
         case .brightnessDown: return brightness.adjust(by: -step)
         }
+    }
+
+    /// 파일을 끌어 섬에 올리면 바로 펼쳐 선반 자리를 보여 준다.
+    func setDropTargeted(_ targeted: Bool) {
+        guard targeted != isDropTargeted else { return }
+        isDropTargeted = targeted
+        if targeted { setExpanded(true) }
     }
 
     func setSearching(_ searching: Bool) {
