@@ -2,25 +2,27 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key>
-    <string>local.miniisland</string>
-    <key>CFBundleName</key>
-    <string>MiniIsland</string>
-    <key>CFBundleExecutable</key>
-    <string>MiniIsland</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0.2</string>
-    <key>CFBundleVersion</key>
-    <string>2</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>음악·Spotify의 재생 정보를 표시하고 재생을 제어합니다.</string>
-    <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>AirPods 등 블루투스 기기의 연결과 해제를 표시합니다.</string>
+	<key>CFBundleExecutable</key>
+	<string>MiniIsland</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.miniisland</string>
+	<key>CFBundleName</key>
+	<string>MiniIsland</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>음악·Spotify의 재생 정보를 표시하고 재생을 제어합니다.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>AirPods 등 블루투스 기기의 연결과 해제를 표시합니다.</string>
 </dict>
 </plist>
