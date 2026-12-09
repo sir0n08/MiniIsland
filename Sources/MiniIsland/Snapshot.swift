@@ -1,0 +1,70 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+
+/// `MiniIsland --snapshot <폴더>`: 상태별 화면을 PNG로 저장하고 끝낸다. QA용.
+enum Snapshot {
+    static func run(into dir: URL) {
+        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main!
+        let model = IslandModel()
+        model.configure(for: screen)
+
+        let art = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { r in
+            NSGradient(colors: [.systemOrange, .systemPurple])!.draw(in: r, angle: 45)
+            return true
+        }
+        let track = Track(id: "1", title: "Going to Babble On", artist: "The Strokes", album: "", duration: 246)
+
+        func shot(_ name: String, _ setup: () -> Void) {
+            setup()
+            let size = NSSize(width: 640, height: 420)
+            let root = ZStack(alignment: .top) {
+                // 메뉴 막대 자리(실기기 사진처럼 밝은 배경)와 노치
+                LinearGradient(colors: [Color(white: 0.75), Color(white: 0.45)], startPoint: .top, endPoint: .bottom)
+                Rectangle().fill(Color(white: 0.85).opacity(0.9)).frame(height: model.notchSize.height)
+                IslandView(model: model)
+            }
+            .frame(width: size.width, height: size.height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = host
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(1.6))
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+            window.orderOut(nil)
+        }
+
+        shot("1-idle") {}
+        shot("2-compact-media") { model.media.preview(track, artwork: art, elapsed: 155) }
+        shot("3-expanded-media") { model.setExpanded(true) }
+        shot("4-expanded-empty") {
+            model.setExpanded(false)
+            model.media.preview(nil, artwork: nil, elapsed: 0); model.setExpanded(true)
+        }
+        shot("5-toast-volume") { model.setExpanded(false); model.preview(toast: .volume(level: 0.6, muted: false, symbol: "airpodspro")) }
+        shot("5b-toast-brightness") { model.preview(toast: .brightness(level: 0.7)) }
+        shot("5c-low-battery") { model.preview(toast: .lowBattery(percent: 20)) }
+        shot("5d-input") { model.preview(toast: .inputSource(badge: "한", name: "2벌식")) }
+        shot("5e-unlock") { model.preview(toast: .unlocked) }
+        shot("6-toast-device") { model.preview(toast: .device(name: "AirPods Pro", symbol: "airpodspro", connected: true)) }
+        shot("7-search-empty") { model.preview(toast: nil); model.setSearching(true) }
+        shot("8-search-query") { model.search.query = "saf" }
+        shot("9-search-web") { model.search.query = "아이폰" }
+        // 설정 창
+        let settingsHost = NSHostingView(rootView: SettingsView(settings: .shared))
+        settingsHost.frame = NSRect(x: 0, y: 0, width: 460, height: 620)
+        let settingsWindow = NSWindow(contentRect: settingsHost.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        settingsWindow.contentView = settingsHost
+        settingsWindow.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        if let rep = settingsHost.bitmapImageRepForCachingDisplay(in: settingsHost.bounds) {
+            settingsHost.cacheDisplay(in: settingsHost.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("10-settings.png"))
+        }
+        exit(0)
+    }
+}
+#endif
