@@ -50,6 +50,7 @@ enum Snapshot {
         shot("5d-input") { model.preview(toast: .inputSource(badge: "한", name: "2벌식")) }
         shot("5e-unlock") { model.preview(toast: .unlocked) }
         shot("6-toast-device") { model.preview(toast: .device(name: "AirPods Pro", symbol: "airpodspro", connected: true)) }
+        shot("6b-toast-earpods") { model.preview(toast: .device(name: "EarPods", symbol: "earpods", connected: true)) }
         shot("7-search-empty") { model.preview(toast: nil); model.setSearching(true) }
         shot("8-search-query") { model.search.query = "saf" }
         shot("9-search-web") { model.search.query = "아이폰" }

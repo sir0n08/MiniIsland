@@ -19,6 +19,10 @@ final class VolumeMonitor {
     @ObservationIgnored private var wiredOutputs: [AudioObjectID: (name: String, symbol: String)] = [:]
     @ObservationIgnored private var device = AudioObjectID(kAudioObjectUnknown)
     @ObservationIgnored private var listener: AudioObjectPropertyListenerBlock!
+    /// 출력 장치를 바꾼 시각. 이어폰을 연결하면 새 장치가 자리 잡으며 볼륨 값을 몇 번 다시 알리는데,
+    /// 이를 볼륨 알림으로 띄우면 기기 연결 알림과 겹쳐 두 번 뜨는 것처럼 보이므로 잠시 무시한다.
+    @ObservationIgnored private var attachedAt = Date.distantPast
+    private static let settleInterval: TimeInterval = 2
 
     private static let volumeAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
@@ -118,6 +122,7 @@ final class VolumeMonitor {
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr else { return }
         device = id
         deviceSymbol = Self.symbol(for: id)
+        attachedAt = .now
 
         var v = Self.volumeAddress, m = Self.muteAddress
         AudioObjectAddPropertyListenerBlock(device, &v, .main, listener)
@@ -159,6 +164,7 @@ final class VolumeMonitor {
     func adjust(by delta: Float) -> Bool {
         var address = Self.volumeAddress
         guard Self.isSettable(device, &address) else { return false }
+        attachedAt = .distantPast   // 사용자가 직접 바꾼 값은 장치를 막 바꿨어도 보여 준다
         // 시스템처럼 칸 경계에 맞춘다.
         let step = abs(delta)
         var value = ((volume / step).rounded() * step + delta)
@@ -172,6 +178,7 @@ final class VolumeMonitor {
     func toggleMute() -> Bool {
         var address = Self.muteAddress
         guard Self.isSettable(device, &address) else { return false }
+        attachedAt = .distantPast
         setMuted(!isMuted)
         return true
     }
@@ -200,6 +207,6 @@ final class VolumeMonitor {
         size = UInt32(MemoryLayout<UInt32>.size)
         if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &m) == noErr { isMuted = m != 0 }
 
-        if notify { onChange?() }
+        if notify && Date.now.timeIntervalSince(attachedAt) > Self.settleInterval { onChange?() }
     }
 }

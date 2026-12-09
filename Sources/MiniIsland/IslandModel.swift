@@ -163,8 +163,15 @@ final class IslandModel {
         case .toast(.inputSource): 96
         case .toast(.unlocked): 36
         case .toast(.volume), .toast(.brightness): 84
-        case .toast(.device): 120
+        case .toast(.device(let name, _, let connected)): Self.fittedSide(for: connected ? name : "연결 해제")
         }
+    }
+
+    /// 노치 오른쪽 글자 폭에 꼭 맞는 옆 폭. 오른쪽 여백(11)과 노치 쪽 틈(10)을 더하고, 긴 이름은 잘리게 상한을 둔다.
+    private static func fittedSide(for text: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        return min(150, max(44, ceil(width) + 21))
     }
 
     // MARK: 생명주기
