@@ -43,6 +43,10 @@ struct SettingsView: View {
                 note("⌘Space를 쓰려면 시스템 설정 → 키보드 → 키보드 단축키 → Spotlight에서 macOS 단축키를 꺼야 합니다.")
                 Toggle("웹 검색어 추천", isOn: $settings.webSuggestions)
                 note("입력한 검색어를 Google에 보내 추천 검색어를 받습니다. 끄면 검색어가 Mac 밖으로 나가지 않습니다.")
+                Picker("AI에게 묻기", selection: $settings.aiAssistant) {
+                    ForEach(AppSettings.AIAssistant.allCases) { Text($0.title).tag($0) }
+                }
+                note(Self.assistantNote(settings.aiAssistant))
             }
         }
         .formStyle(.grouped)
@@ -52,6 +56,14 @@ struct SettingsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
+    }
+
+    private static func assistantNote(_ assistant: AppSettings.AIAssistant) -> String {
+        switch assistant {
+        case .claude: "검색 결과 맨 아래에 \"Claude에게 묻기\"를 둡니다. 고르면 Claude 앱(없으면 claude.ai)의 새 대화 입력창에 질문이 채워집니다."
+        case .chatGPT: "검색 결과 맨 아래에 \"ChatGPT에게 묻기\"를 둡니다. 고르면 브라우저에서 chatgpt.com을 열고 질문을 보냅니다."
+        case .off: "검색 결과에 AI에게 묻는 줄을 두지 않습니다."
+        }
     }
 }
 

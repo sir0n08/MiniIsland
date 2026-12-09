@@ -20,14 +20,21 @@ struct SearchFieldView: View {
                 // 같은 글꼴의 보이지 않는 검색어 뒤에 추천을 그려 입력 글자와 틈 없이 붙인다.
                 ZStack(alignment: .leading) {
                     if let top = search.selected, !search.query.isEmpty {
-                        HStack(spacing: 0) {
-                            Text(search.query).hidden()
-                            Text(search.completion + " — " + Self.action(for: top))
-                                .foregroundStyle(.white.opacity(0.55))
-                                .padding(.horizontal, 3)
-                                .padding(.vertical, 1)
-                                .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        // 검색어가 길어 입력 칸이 옆으로 밀리면 숨은 글자와 실제 글자 위치가 어긋나 겹친다.
+                        // 검색어와 추천이 칸 안에 다 들어갈 때만 그린다.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 0) {
+                                Text(search.query).hidden()
+                                Text(search.completion + " — " + Self.action(for: top))
+                                    .foregroundStyle(.white.opacity(0.55))
+                                    .padding(.horizontal, 3)
+                                    .padding(.vertical, 1)
+                                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            }
+                            .fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .lineLimit(1)
                         .allowsHitTesting(false)
                     }
@@ -56,6 +63,7 @@ struct SearchFieldView: View {
         switch result.kind {
         case .app: "열기"
         case .suggestion: "웹에서 검색"
+        case .assistant: result.subtitle
         case .file: result.name
         }
     }
@@ -73,7 +81,7 @@ struct SearchResultsView: View {
 
         VStack(spacing: 0) {
             ForEach(Array(search.results.enumerated()), id: \.element.id) { index, result in
-                ResultRow(result: result, selected: index == search.selection, showsTabHint: !search.query.isEmpty,
+                ResultRow(result: result, selected: index == search.selection, showsTabHint: !search.query.isEmpty && result.kind != .assistant,
                           selectionSpace: selectionSpace)
                     .onTapGesture {
                         search.selection = index
@@ -157,7 +165,7 @@ private struct ResultRow: View {
     }
 }
 
-/// 파일·앱은 Finder 아이콘, 추천 검색어는 돋보기.
+/// 파일·앱은 Finder 아이콘, 추천 검색어는 돋보기, AI 항목은 그 앱 아이콘(없으면 기호).
 private struct ResultIcon: View {
     let result: SearchResult
     let size: CGFloat
@@ -168,7 +176,7 @@ private struct ResultIcon: View {
                 .resizable()
                 .frame(width: size, height: size)
         } else {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: result.symbol)
                 .font(.system(size: size * 0.5, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: size, height: size)

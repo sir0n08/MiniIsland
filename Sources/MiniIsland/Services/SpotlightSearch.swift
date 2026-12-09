@@ -1,7 +1,7 @@
 import AppKit
 
 struct SearchResult: Identifiable, Equatable {
-    enum Kind { case app, file, suggestion }
+    enum Kind { case app, file, suggestion, assistant }
 
     var id: String { url.absoluteString }
     let url: URL
@@ -10,8 +10,10 @@ struct SearchResult: Identifiable, Equatable {
     /// 실기기처럼 부제 끝에 폴더 기호와 함께 붙는 상위 폴더 이름. 파일만.
     var folder: String? = nil
     let kind: Kind
-    /// 파일·앱 아이콘. 추천 검색어는 nil이고 돋보기 기호를 쓴다.
+    /// 파일·앱 아이콘. 추천 검색어는 nil이고 돋보기 기호를 쓴다. AI 항목은 그 앱 아이콘(없으면 nil).
     let icon: NSImage?
+    /// icon이 없을 때 쓸 SF Symbol 이름.
+    var symbol = "magnifyingglass"
 
     var isApp: Bool { kind == .app }
 }
@@ -33,6 +35,9 @@ final class SpotlightSearch {
     @ObservationIgnored private var suggestTask: URLSessionDataTask?
     @ObservationIgnored private var local: [SearchResult] = []
     @ObservationIgnored private var suggestions: [SearchResult] = []
+    /// ChatGPT 앱이 없을 때 쓰는 chatgpt.com 아이콘. 로고를 앱에 넣어 배포하지 않도록 처음 한 번 받아 캐시에 둔다.
+    @ObservationIgnored private lazy var chatGPTIcon: NSImage? = Self.loadCachedSiteIcon()
+    @ObservationIgnored private var fetchingChatGPTIcon = false
 
     init() {
         metadata.searchScopes = [NSMetadataQueryLocalComputerScope]
@@ -87,7 +92,7 @@ final class SpotlightSearch {
 
     func revealSelected() {
         guard let selected else { return }
-        if selected.kind == .suggestion {
+        if selected.kind == .suggestion || selected.kind == .assistant {
             NSWorkspace.shared.open(selected.url)
         } else {
             NSWorkspace.shared.activateFileViewerSelecting([selected.url])
@@ -175,6 +180,10 @@ final class SpotlightSearch {
             head.insert(tail.remove(at: i), at: 0)
         }
         results = head + tail
+        // 검색어가 있으면 맨 아래에 설정에서 고른 AI에게 묻는 줄을 늘 둔다.
+        if !q.isEmpty, let ask = askAssistant(query.trimmingCharacters(in: .whitespaces)) {
+            results = Array(results.prefix(Self.maxResults - 1)) + [ask]
+        }
         selection = min(selection, max(0, results.count - 1))
     }
 
@@ -215,6 +224,96 @@ final class SpotlightSearch {
         var comps = URLComponents(string: "https://www.google.com/search")!
         comps.queryItems = [URLQueryItem(name: "q", value: term)]
         return comps.url
+    }
+
+    // MARK: AI에게 묻기
+
+    /// 설정에서 고른 AI에게 질문을 넘기는 줄. 끄기면 nil.
+    /// - Claude: 데스크톱 앱이 있으면 claude:// 링크로 새 대화를 열어 입력창에 질문을 채우고,
+    ///   없으면 브라우저의 claude.ai로 연다. 보내기는 사용자가 누른다.
+    /// - ChatGPT: 브라우저에서 chatgpt.com/?q= 를 연다. 질문이 바로 전송된다.
+    private func askAssistant(_ question: String) -> SearchResult? {
+        let assistant = AppSettings.shared.aiAssistant
+        let base: String, extra: [URLQueryItem], app: URL?, symbol: String
+        switch assistant {
+        case .off:
+            return nil
+        case .claude:
+            app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
+            base = app == nil ? "https://claude.ai/new" : "claude://claude.ai/new"
+            extra = app == nil ? [] : [URLQueryItem(name: "surface", value: "chat")]
+            symbol = "sparkle"
+        case .chatGPT:
+            app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
+            base = "https://chatgpt.com/"
+            extra = []
+            symbol = "bubble.left.and.text.bubble.right"
+        }
+        var comps = URLComponents(string: base)!
+        comps.queryItems = [URLQueryItem(name: "q", value: question)] + extra
+        guard let url = comps.url else { return nil }
+        var icon = app.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        if icon == nil, assistant == .chatGPT {
+            icon = chatGPTIcon
+            if icon == nil { fetchChatGPTIcon() }
+        }
+        return SearchResult(url: url, name: question, subtitle: "\(assistant.title)에게 묻기", kind: .assistant,
+                            icon: icon, symbol: symbol)
+    }
+
+    private static var siteIconCache: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("local.miniisland/chatgpt-icon.png")
+    }
+
+    private static func loadCachedSiteIcon() -> NSImage? {
+        guard let path = siteIconCache, let logo = NSImage(contentsOf: path) else { return nil }
+        return tile(logo)
+    }
+
+    /// chatgpt.com 첫 화면의 apple-touch-icon을 받는다. 파일 이름에 해시가 붙어 바뀌므로 주소를 고정하지 않는다.
+    /// 검색어는 보내지 않는다. 실패하면 기호를 그대로 쓰고, 다음에 다시 검색할 때 또 시도한다.
+    private func fetchChatGPTIcon() {
+        guard !fetchingChatGPTIcon, let cache = Self.siteIconCache else { return }
+        fetchingChatGPTIcon = true
+        let site = URL(string: "https://chatgpt.com/")!
+        var request = URLRequest(url: site)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+                         forHTTPHeaderField: "User-Agent")
+        let finish: (Data?) -> Void = { [weak self] data in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.fetchingChatGPTIcon = false
+                guard let data, let logo = NSImage(data: data) else { return }
+                try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: cache)
+                self.chatGPTIcon = Self.tile(logo)
+                self.merge()
+            }
+        }
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data, let html = String(data: data, encoding: .utf8),
+                  let pattern = try? Regex(#"rel="apple-touch-icon"[^>]*href="([^"]+)""#),
+                  let href = html.firstMatch(of: pattern)?.output[1].substring,
+                  let iconURL = URL(string: String(href), relativeTo: site) else { return finish(nil) }
+            URLSession.shared.dataTask(with: iconURL) { data, response, _ in
+                let ok = (response as? HTTPURLResponse)?.statusCode == 200
+                finish(ok ? data : nil)
+            }.resume()
+        }.resume()
+    }
+
+    /// 웹 아이콘(흰 바탕의 로고)을 앱 아이콘처럼 둥근 판 위에, 앱 아이콘과 같은 여백으로 놓는다.
+    private static func tile(_ logo: NSImage) -> NSImage {
+        NSImage(size: NSSize(width: 128, height: 128), flipped: false) { rect in
+            let body = rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1)
+            let path = NSBezierPath(roundedRect: body, xRadius: body.width * 0.225, yRadius: body.width * 0.225)
+            NSColor.white.setFill()
+            path.fill()
+            path.addClip()
+            logo.draw(in: body)
+            return true
+        }
     }
 
     // MARK: 도우미

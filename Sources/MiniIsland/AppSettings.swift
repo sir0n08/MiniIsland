@@ -172,6 +172,23 @@ final class AppSettings {
         didSet { defaults.set(webSuggestions, forKey: "webSuggestions") }
     }
 
+    /// 검색 결과 맨 아래 "…에게 묻기" 줄이 질문을 넘길 AI. 그 줄을 골랐을 때만 질문이 나간다.
+    enum AIAssistant: String, CaseIterable, Identifiable {
+        case claude, chatGPT, off
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .claude: "Claude"
+            case .chatGPT: "ChatGPT"
+            case .off: "끄기"
+            }
+        }
+    }
+
+    var aiAssistant: AIAssistant {
+        didSet { defaults.set(aiAssistant.rawValue, forKey: "aiAssistant") }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         func bool(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
@@ -183,5 +200,6 @@ final class AppSettings {
         interceptMediaKeys = bool("interceptMediaKeys", true)
         searchShortcut = SearchShortcut(rawValue: defaults.string(forKey: "searchShortcut") ?? "") ?? .commandAndOption
         webSuggestions = bool("webSuggestions", true)
+        aiAssistant = AIAssistant(rawValue: defaults.string(forKey: "aiAssistant") ?? "") ?? .claude
     }
 }
