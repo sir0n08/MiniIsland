@@ -107,7 +107,7 @@ final class IslandModel {
     var showsShelf: Bool { !shelf.isEmpty || isDropTargeted }
 
     /// 노치 아래로 늘어나는 높이. 음악 · 타이머 · 선반 줄을 차례로 쌓는다.
-    /// 아무것도 없으면 노치 줄(날짜·배터리)만 살짝 내려온다.
+    /// 아무것도 없으면 살짝만 내려온다.
     var expandedContentHeight: CGFloat {
         var height: CGFloat = media.track != nil ? Self.mediaHeight : 0
         if timer.isActive { height += Self.timerRowHeight }
@@ -169,9 +169,13 @@ final class IslandModel {
 
     /// 노치 오른쪽 글자 폭에 꼭 맞는 옆 폭. 오른쪽 여백(11)과 노치 쪽 틈(10)을 더하고, 긴 이름은 잘리게 상한을 둔다.
     private static func fittedSide(for text: String) -> CGFloat {
+        min(150, max(44, textWidth(text) + 21))
+    }
+
+    /// 12pt medium 글자의 폭.
+    private static func textWidth(_ text: String) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let width = (text as NSString).size(withAttributes: [.font: font]).width
-        return min(150, max(44, ceil(width) + 21))
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 
     // MARK: 생명주기

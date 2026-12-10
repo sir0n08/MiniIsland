@@ -1,28 +1,14 @@
 import SwiftUI
 
 /// 마우스를 올리면 펼쳐지는 화면.
-/// 음악 · 타이머 · 파일 선반을 있는 것만 차례로 쌓는다. 음악이 없으면 노치 좌우에 날짜와 배터리를 보여준다.
+/// 음악 · 타이머 · 파일 선반을 있는 것만 차례로 쌓는다. 아무것도 없으면 살짝만 내려온다.
 struct ExpandedView: View {
     let model: IslandModel
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                if model.media.track == nil {
-                    TimelineView(.everyMinute) { context in
-                        Text(context.date, format: .dateTime.month().day().weekday())
-                    }
-                    Spacer(minLength: model.notchSize.width + 24)
-                    if model.power.hasBattery {
-                        Text("\(model.power.percent)%")
-                            .foregroundStyle(model.power.isPluggedIn ? .green : .white)
-                    }
-                }
-            }
-            .font(.system(size: 12, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 22)
-            .frame(height: model.notchSize.height)
+            // 노치 줄은 비워 둔다(날짜·배터리는 메뉴 막대에 이미 있다).
+            Color.clear.frame(height: model.notchSize.height)
 
             if model.media.track != nil {
                 MediaPlayerView(media: model.media)

@@ -58,8 +58,12 @@ struct IslandView: View {
         .frame(width: size.width, height: size.height)
         // 섬 주변 뒤 화면을 흐리고 어둡게 가라앉혀 섬이 떠 보이게 한다(Alcove처럼). 펼침·검색 때만.
         .background(alignment: .top) {
+            // 위쪽은 화면 위로 넉넉히 밀어 올려 잘라 낸다. 남겨 두면 섬 옆 메뉴 막대 위에 둥근 얼룩이 생기고,
+            // 높이가 모자라면 가장자리 마스크가 찌그러져 아래쪽이 흐려지지 않고 뚝 끊긴다.
             BackdropHalo()
-                .frame(width: size.width + 2 * BackdropHalo.feather, height: size.height + BackdropHalo.feather)
+                .frame(width: size.width + 2 * BackdropHalo.feather,
+                       height: size.height + BackdropHalo.feather + BackdropHalo.overscan)
+                .offset(y: -BackdropHalo.overscan)
                 .opacity(haloOpacity)
                 .allowsHitTesting(false)
         }
