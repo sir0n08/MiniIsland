@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mac 앱 아이콘(Support/AppIcon.png)을 흰 테두리째 그대로 쓴다.
+     어댑티브 아이콘에서 실제로 보이는 가운데 72dp(사방 18dp 안쪽)에 꼭 맞춘다. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_art"
+    android:inset="16.667%" />

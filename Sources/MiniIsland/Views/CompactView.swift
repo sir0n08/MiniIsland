@@ -24,6 +24,8 @@ struct CompactView: View {
 
     @ViewBuilder private var leading: some View {
         switch activity {
+        case .call:
+            CallIcon(ringing: model.phone.call?.state == .ringing, outgoing: model.phone.call?.outgoing ?? false)
         case .media:
             ArtworkView(image: model.media.artwork, size: 20, radius: 5, direction: model.media.artworkDirection)
         case .toast(.charging):
@@ -64,13 +66,25 @@ struct CompactView: View {
                 .contentTransition(.symbolEffect(.replace))
         case .toast(.timer(_, let symbol)):
             Image(systemName: symbol).foregroundStyle(.orange).bounceOnAppear()
-        case .toast(.claude):
+        case .toast(.claude), .toast(.claudeLimit):
             ClaudeIcon(size: 18).bounceOnAppear()
         }
     }
 
     @ViewBuilder private var trailing: some View {
         switch activity {
+        case .call:
+            if let call = model.phone.call {
+                if call.showsTitleCompact {
+                    Text(call.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                } else {
+                    Text(call.since, style: .timer)
+                        .foregroundStyle(.green)
+                        .monospacedDigit()
+                }
+            }
         case .media:
             Visualizer(isPlaying: model.media.isPlaying, tint: model.media.tint)
         case .toast(.charging(let p)):
@@ -98,6 +112,11 @@ struct CompactView: View {
         case .toast(.timer(let title, _)):
             Text(title)
                 .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+        case .toast(.claudeLimit(let window, let percent)):
+            Text("\(window) \(percent)%")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(percent >= 95 ? .red : .orange)
                 .lineLimit(1)
         case .toast(.claude(let event, _)):
             Text(Self.claudeStatus(event))
@@ -159,6 +178,20 @@ struct TimerText: View {
             }
         }
         .monospacedDigit()
+    }
+}
+
+/// 초록 수화기. 울리는 동안 깜빡인다.
+struct CallIcon: View {
+    var ringing: Bool
+    var outgoing = false
+
+    var body: some View {
+        Image(systemName: outgoing ? "phone.arrow.up.right.fill" : "phone.fill")
+            // 화살표가 따로 칠해지는 심볼이라 층마다 초록을 준다.
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.green, .green, .green)
+            .symbolEffect(.pulse, options: .repeating, isActive: ringing)
     }
 }
 

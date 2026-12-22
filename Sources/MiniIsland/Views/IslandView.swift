@@ -70,7 +70,7 @@ struct IslandView: View {
         // 파일을 끌어 섬에 놓으면 선반에 보관한다. 올려놓는 순간 펼쳐져 선반 자리가 보인다.
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { model.isDropTargeted },
                                                     set: { model.setDropTargeted($0) })) { providers in
-            model.shelf.accept(providers)
+            model.settings.isShown(.shelf) && model.shelf.accept(providers)
         }
         // 누르면 위쪽(화면 끝)을 기준으로 살짝 줄었다가 놓으면 튕겨 돌아온다. 버튼 클릭은 막지 않는다.
         .scaleEffect(pressed && !reduceMotion ? 0.965 : 1, anchor: .top)

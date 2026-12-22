@@ -51,4 +51,9 @@ final class FileShelf {
     private func save() {
         UserDefaults.standard.set(files.map(\.path), forKey: Self.key)
     }
+
+    #if DEBUG
+    /// 스냅샷용. 저장하지 않고 보이는 목록만 바꾼다.
+    func preview(_ urls: [URL]) { files = urls }
+    #endif
 }

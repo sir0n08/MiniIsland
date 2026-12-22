@@ -311,12 +311,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 if CommandLine.arguments.contains(ClaudeCodeBridge.hookArgument) {
     ClaudeCodeBridge.runHook()
 }
+// Claude Code 상태줄로 실행됐으면 한도만 넘기고 한 줄을 찍고 끝낸다.
+if CommandLine.arguments.contains(ClaudeUsage.statusArgument) {
+    ClaudeUsage.runStatusLine()
+}
 
 let app = NSApplication.shared
 #if DEBUG
 if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
     app.setActivationPolicy(.accessory)
     Snapshot.run(into: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+}
+if let i = CommandLine.arguments.firstIndex(of: "--thumbnail"), i + 1 < CommandLine.arguments.count {
+    app.setActivationPolicy(.accessory)
+    MainActor.assumeIsolated { Thumbnail.run(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
 }
 #endif
 let delegate = AppDelegate()

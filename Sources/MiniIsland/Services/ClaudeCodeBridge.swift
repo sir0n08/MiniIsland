@@ -80,6 +80,24 @@ enum ClaudeCodeBridge {
 
     private static let hookEvents = ["Stop", "Notification"]
 
+    /// 한도를 받는 상태줄 명령(ClaudeUsage).
+    private static var statusCommand: String {
+        "\"\(Bundle.main.executablePath ?? "/Applications/MiniIsland.app/Contents/MacOS/MiniIsland")\" \(ClaudeUsage.statusArgument)"
+    }
+
+    private static func isOurStatusLine(_ value: Any?) -> Bool {
+        ((value as? [String: Any])?["command"] as? String)?.contains(ClaudeUsage.statusArgument) == true
+    }
+
+    /// 한도를 받는 MiniIsland 상태줄이 걸려 있는지.
+    static var hasStatusLine: Bool { isOurStatusLine((try? readSettings())?["statusLine"]) }
+
+    /// 다른 상태줄을 이미 쓰고 있어 한도를 받을 수 없는지.
+    static var hasOtherStatusLine: Bool {
+        guard let line = (try? readSettings())?["statusLine"] else { return false }
+        return !isOurStatusLine(line)
+    }
+
     /// MiniIsland 훅이 Claude Code 사용자 설정에 걸려 있는지.
     static var isInstalled: Bool {
         guard let settings = try? readSettings(), let hooks = settings["hooks"] as? [String: Any] else { return false }
@@ -89,6 +107,7 @@ enum ClaudeCodeBridge {
     }
 
     /// ~/.claude/settings.json의 hooks에 Stop·Notification 훅을 더한다. 다른 설정과 훅은 그대로 둔다.
+    /// 상태줄이 비어 있으면 한도를 받는 상태줄도 건다(이미 쓰는 상태줄은 건드리지 않는다).
     /// 처음 고칠 때 원본을 settings.json.miniisland-backup으로 남긴다.
     static func install() throws {
         var settings = try readSettings()
@@ -99,13 +118,17 @@ enum ClaudeCodeBridge {
             hooks[event] = groups
         }
         settings["hooks"] = hooks
+        if settings["statusLine"] == nil || isOurStatusLine(settings["statusLine"]) {
+            settings["statusLine"] = ["type": "command", "command": statusCommand]
+        }
         try writeSettings(settings)
     }
 
-    /// MiniIsland가 더한 훅만 지운다.
+    /// MiniIsland가 더한 훅과 상태줄만 지운다.
     static func uninstall() throws {
         var settings = try readSettings()
-        guard var hooks = settings["hooks"] as? [String: Any] else { return }
+        if isOurStatusLine(settings["statusLine"]) { settings["statusLine"] = nil }
+        var hooks = settings["hooks"] as? [String: Any] ?? [:]
         for event in hookEvents {
             let groups = (hooks[event] as? [[String: Any]] ?? []).filter { !isOurs($0) }
             hooks[event] = groups.isEmpty ? nil : groups

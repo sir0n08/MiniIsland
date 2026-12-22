@@ -57,9 +57,32 @@ enum Snapshot {
         shot("11-timer-compact") { model.setSearching(false); model.preview(toast: nil); model.timer.start(minutes: 25) }
         shot("12-claude-toast") { model.preview(toast: .claude(event: .done, project: "MiniIsland")) }
         shot("12b-claude-permission") { model.preview(toast: .claude(event: .permission, project: "MiniIsland")) }
+        shot("15-call-ringing") { model.preview(toast: nil); model.phone.preview(.init(state: .ringing, number: "010-1234-5678", name: "엄마", since: .now)) }
+        shot("15b-call-expanded") { model.setExpanded(true) }
+        shot("15c-call-offhook") {
+            model.setExpanded(false)
+            model.phone.preview(.init(state: .offhook, number: "010-1234-5678", name: "엄마", since: .now.addingTimeInterval(-83)))
+        }
+        shot("15e-call-outgoing") { model.phone.preview(.init(state: .offhook, number: "010-1234-5678", name: "엄마", outgoing: true, since: .now.addingTimeInterval(-12))) }
+        shot("15d-call-unknown") { model.phone.preview(.init(state: .ringing, number: "02-555-0100", name: nil, since: .now)) }
+        shot("16-usage-expanded") {
+            model.phone.preview(nil)
+            model.usage.preview(.init(
+                fiveHour: .init(percent: 42, resetsAt: .now.addingTimeInterval(2 * 3600 + 900)),
+                sevenDay: .init(percent: 83, resetsAt: .now.addingTimeInterval(3 * 86400))))
+            model.setExpanded(true)
+        }
+        shot("16b-usage-alert") { model.setExpanded(false); model.preview(toast: .claudeLimit(window: "5시간", percent: 80)) }
+        shot("16c-usage-reset") { model.preview(toast: nil); model.usage.preview(.init()) }
         // 선반은 UserDefaults에 남으므로 파일을 넣지 않고, 끌어 올려놓은 상태만 찍는다.
-        shot("13-expanded-timer-drop") { model.preview(toast: nil); model.setExpanded(true); model.setDropTargeted(true) }
+        shot("13-expanded-timer-drop") { model.phone.preview(nil); model.setExpanded(false); model.preview(toast: nil); model.setExpanded(true); model.setDropTargeted(true) }
+        shot("13b-expanded-shelf-files") {
+            model.setDropTargeted(false)
+            model.shelf.preview(["/Applications/Safari.app", "/System/Library/CoreServices/Finder.app",
+                                 "/Users/Shared", "/etc/hosts"].map { URL(fileURLWithPath: $0) })
+        }
         shot("14-expanded-media-timer") {
+            model.shelf.preview([])
             model.setDropTargeted(false); model.setExpanded(false)
             model.media.preview(track, artwork: art, elapsed: 155); model.setExpanded(true)
         }

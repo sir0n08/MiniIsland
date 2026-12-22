@@ -15,10 +15,14 @@ enum Toast: Equatable {
     case claude(event: ClaudeCodeBridge.Event, project: String)
     /// 타이머·뽀모도로 단계가 끝남.
     case timer(title: String, symbol: String)
+    /// Claude 사용 한도가 기준을 넘음. window는 "5시간"·"주간".
+    case claudeLimit(window: String, percent: Int)
 }
 
 /// compact 상태에서 노치 좌우에 보여줄 것.
 enum Activity: Equatable {
+    /// Android 폰에 걸려 온 전화(울리는 중·통화 중).
+    case call
     case toast(Toast)
     case timer
     case media
@@ -26,10 +30,12 @@ enum Activity: Equatable {
     /// 같은 종류끼리 값만 바뀌면(볼륨 조절 등) 뷰를 갈아끼우지 않고 내용만 움직인다.
     var kind: String {
         switch self {
+        case .call: "call"
         case .media: "media"
         case .timer: "timer"
         case .toast(.claude(let event, let project)): "claude-\(event.rawValue)-\(project)"
         case .toast(.timer(let title, _)): "timerDone-\(title)"
+        case .toast(.claudeLimit(let window, _)): "claudeLimit-\(window)"
         case .toast(.charging): "charging"
         case .toast(.lowBattery): "lowBattery"
         case .toast(.inputSource): "inputSource"
@@ -53,6 +59,8 @@ final class IslandModel {
     let search = SpotlightSearch()
     let timer = FocusTimer()
     let shelf = FileShelf()
+    let phone = PhoneBridge.shared
+    let usage = ClaudeUsage()
     @ObservationIgnored private let bluetooth = BluetoothMonitor()
     @ObservationIgnored private let brightness = BrightnessMonitor()
     @ObservationIgnored private let inputSource = InputSourceMonitor()
@@ -78,8 +86,9 @@ final class IslandModel {
     /// 앞 알림이 끝나고 잠깐 쉬는 동안 띄울 차례인 알림. 그 사이 다른 알림이 끼어들면 대기열로 되돌린다.
     @ObservationIgnored private var pendingToast: (toast: Toast, duration: TimeInterval)?
 
-    /// 일시 알림 > 타이머 > 재생 중인 음악 순으로 노치 옆에 보인다.
+    /// 전화 > 일시 알림 > 타이머 > 재생 중인 음악 순으로 노치 옆에 보인다.
     var activity: Activity? {
+        if phone.call != nil { return .call }
         if let toast { return .toast(toast) }
         if timer.isActive { return .timer }
         if media.track != nil && media.isPlaying && !(menuBarCrowded && settings.hidesWhenMenuBarCrowded) { return .media }
@@ -100,18 +109,33 @@ final class IslandModel {
     static let expandedPadding: CGFloat = 12
 
     static let mediaHeight: CGFloat = 102
-    static let timerRowHeight: CGFloat = 44
+    static let timerRowHeight: CGFloat = 56
     static let shelfRowHeight: CGFloat = 76
+    static let callRowHeight: CGFloat = 52
+    static let usageRowHeight: CGFloat = 44
 
-    /// 선반 줄을 보일지. 파일이 있거나, 파일을 끌어 올려놓은 동안.
-    var showsShelf: Bool { !shelf.isEmpty || isDropTargeted }
+    /// 펼친 섬에 이 줄을 보일지. 보일 내용이 있고, 설정에서 끄지 않았을 때.
+    func shows(_ row: AppSettings.ExpandedRow) -> Bool {
+        guard settings.isShown(row) else { return false }
+        switch row {
+        case .call: return phone.call != nil
+        case .media: return media.track != nil
+        case .timer: return timer.isActive
+        case .usage: return usage.hasData
+        // 파일이 있거나, 파일을 끌어 올려놓은 동안.
+        case .shelf: return !shelf.isEmpty || isDropTargeted
+        }
+    }
 
-    /// 노치 아래로 늘어나는 높이. 음악 · 타이머 · 선반 줄을 차례로 쌓는다.
+    /// 노치 아래로 늘어나는 높이. 전화 · 음악 · 타이머 · 한도 · 선반 줄을 차례로 쌓는다.
     /// 아무것도 없으면 살짝만 내려온다.
     var expandedContentHeight: CGFloat {
-        var height: CGFloat = media.track != nil ? Self.mediaHeight : 0
-        if timer.isActive { height += Self.timerRowHeight }
-        if showsShelf { height += Self.shelfRowHeight }
+        var height: CGFloat = 0
+        if shows(.call) { height += Self.callRowHeight }
+        if shows(.media) { height += Self.mediaHeight }
+        if shows(.timer) { height += Self.timerRowHeight }
+        if shows(.usage) { height += Self.usageRowHeight }
+        if shows(.shelf) { height += Self.shelfRowHeight }
         return height == 0 ? 8 : height
     }
 
@@ -155,9 +179,11 @@ final class IslandModel {
     /// 노치 좌우로 늘어나는 폭. 내용에 꼭 맞게 최소로 잡는다.
     func sideWidth(for activity: Activity) -> CGFloat {
         switch activity {
+        case .call: phone.call.map { $0.showsTitleCompact ? Self.fittedSide(for: $0.title) : 66 } ?? 66
         case .media: 38
         case .timer: 66
         case .toast(.claude): 80
+        case .toast(.claudeLimit(let window, let percent)): Self.fittedSide(for: "\(window) \(percent)%")
         case .toast(.timer): 120
         case .toast(.charging), .toast(.lowBattery): 64
         case .toast(.inputSource): 96
@@ -230,6 +256,11 @@ final class IslandModel {
         ClaudeCodeBridge.observe { [weak self] event, project in
             self?.show(.claude(event: event, project: project), for: event == .done ? 4 : 6)
         }
+        phone.setEnabled(settings.phoneBridge)
+        usage.onThreshold = { [weak self] window, percent in
+            self?.show(.claudeLimit(window: window, percent: percent), for: 5)
+        }
+        usage.start()
         timer.onFinish = { [weak self] _, next in
             let toast: Toast
             switch next {
@@ -270,7 +301,8 @@ final class IslandModel {
 
     /// 파일을 끌어 섬에 올리면 바로 펼쳐 선반 자리를 보여 준다.
     func setDropTargeted(_ targeted: Bool) {
-        guard targeted != isDropTargeted else { return }
+        // 선반을 끄면 파일을 받지 않는다.
+        guard targeted != isDropTargeted, !targeted || settings.isShown(.shelf) else { return }
         isDropTargeted = targeted
         if targeted { setExpanded(true) }
     }

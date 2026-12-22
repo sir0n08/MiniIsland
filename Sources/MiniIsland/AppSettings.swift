@@ -91,7 +91,7 @@ final class AppSettings {
     // MARK: 알림
 
     enum ToastKind: String, CaseIterable, Identifiable {
-        case volume, brightness, inputSource, charging, lowBattery, unlocked, device, claudeCode, timer
+        case volume, brightness, inputSource, charging, lowBattery, unlocked, device, claudeCode, claudeLimit, timer
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -103,6 +103,7 @@ final class AppSettings {
             case .unlocked: "잠금 해제"
             case .device: "기기 연결·해제"
             case .claudeCode: "Claude Code 응답 완료·입력 대기"
+            case .claudeLimit: "Claude 사용 한도 80%·95%"
             case .timer: "타이머·뽀모도로 종료"
             }
         }
@@ -117,9 +118,38 @@ final class AppSettings {
             case .unlocked: self = .unlocked
             case .device: self = .device
             case .claude: self = .claudeCode
+            case .claudeLimit: self = .claudeLimit
             case .timer: self = .timer
             }
         }
+    }
+
+    // MARK: 펼친 섬
+
+    /// 마우스를 올려 펼쳤을 때 쌓이는 줄.
+    enum ExpandedRow: String, CaseIterable, Identifiable {
+        case call, media, timer, usage, shelf
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .call: "전화"
+            case .media: "음악 플레이어"
+            case .timer: "타이머·뽀모도로"
+            case .usage: "Claude 사용 한도"
+            case .shelf: "파일 선반"
+            }
+        }
+    }
+
+    /// 끈 펼친 섬 줄. 기본은 모두 켬.
+    private var hiddenRows: Set<String> {
+        didSet { defaults.set(Array(hiddenRows), forKey: "hiddenExpandedRows") }
+    }
+
+    func isShown(_ row: ExpandedRow) -> Bool { !hiddenRows.contains(row.rawValue) }
+
+    func setShown(_ row: ExpandedRow, _ on: Bool) {
+        if on { hiddenRows.remove(row.rawValue) } else { hiddenRows.insert(row.rawValue) }
     }
 
     /// 끈 알림 종류. 기본은 모두 켬.
@@ -136,6 +166,16 @@ final class AppSettings {
     /// 볼륨·밝기 키를 가로채 macOS 기본 알림 대신 섬만 띄운다. 끄면 macOS가 처리한다.
     var interceptMediaKeys: Bool {
         didSet { defaults.set(interceptMediaKeys, forKey: "interceptMediaKeys") }
+    }
+
+    // MARK: 전화
+
+    /// Android 폰(android/ 앱)과 BLE로 이어져 걸려 온 전화를 띄운다. 켜면 Mac이 BLE 광고를 시작한다.
+    var phoneBridge: Bool {
+        didSet {
+            defaults.set(phoneBridge, forKey: "phoneBridge")
+            PhoneBridge.shared.setEnabled(phoneBridge)
+        }
     }
 
     // MARK: 검색
@@ -201,9 +241,11 @@ final class AppSettings {
         mediaSource = MediaSource(rawValue: defaults.string(forKey: "mediaSource") ?? "") ?? .automatic
         hidesWhenMenuBarCrowded = bool("hidesWhenMenuBarCrowded", true)
         disabledToasts = Set(defaults.stringArray(forKey: "disabledToasts") ?? [])
+        hiddenRows = Set(defaults.stringArray(forKey: "hiddenExpandedRows") ?? [])
         interceptMediaKeys = bool("interceptMediaKeys", true)
         searchShortcut = SearchShortcut(rawValue: defaults.string(forKey: "searchShortcut") ?? "") ?? .commandAndOption
         webSuggestions = bool("webSuggestions", true)
+        phoneBridge = bool("phoneBridge", false)
         aiAssistant = AIAssistant(rawValue: defaults.string(forKey: "aiAssistant") ?? "") ?? .claude
     }
 }

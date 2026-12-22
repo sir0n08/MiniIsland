@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 화면은 Compose가 그린다. 창 배경만 첫 프레임 전까지 맞춰 둔다. -->
+    <style name="Theme.MiniIsland" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
